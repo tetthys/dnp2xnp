@@ -1,0 +1,38 @@
+device:
+  name: "My HID Device"
+  vendor_id: 0x1234
+  product_id: 0x5678
+
+axes:
+  X: left_stick_x
+  Y: left_stick_y
+  Rx: right_stick_x
+  Ry: right_stick_y
+  Z: left_trigger
+  Rz: right_trigger
+
+buttons:
+  1: A
+  2: B
+  3: X
+  4: Y
+  5: left_shoulder
+  6: right_shoulder
+  7: back
+  8: start
+  9: left_thumb
+  10: right_thumb
+
+dpad:
+  up: dpad_up
+  down: dpad_down
+  left: dpad_left
+  right: dpad_right
+
+macros:
+  comboAB:
+    outputs: [A, B]
+    mode: simultaneous
+
+mapping:
+  11: comboAB
