@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dnp2xnp"
+version = "0.1.0"
+description = "Map HID DirectInput reports to XInput via vgamepad."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+authors = [
+  { name = "Your Name" }
+]
+
+dependencies = [
+  "pyyaml>=6.0",
+  "vgamepad==0.1.0"
+]
+
+[tool.setuptools]
+packages = ["dnp2xnp"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
