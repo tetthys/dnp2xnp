@@ -2,19 +2,99 @@
 
 from __future__ import annotations
 
+import os
 from typing import Dict
 
-import vgamepad as vg
-
 from .core import VirtualState
+
+# ---------------------------------------------------------------------------
+# vgamepad import with safe fallback
+# ---------------------------------------------------------------------------
+
+try:
+    import vgamepad as vg  # type: ignore[import-not-found]
+    _HAS_VGAMEPAD = True
+except Exception:
+    vg = None  # type: ignore[assignment]
+    _HAS_VGAMEPAD = False
+
+# Decide whether to force mock backend
+_FORCE_MOCK = os.getenv("DNP2XNP_FORCE_MOCK_VGAMEPAD", "0") == "1"
+
+
+def _create_mock_vgamepad_module():
+    """Create a simple mock vgamepad-like module for testing.
+
+    This mock is intentionally minimal: it only implements the attributes
+    used by this library and does nothing on method calls.
+    """
+
+    class _MockXUSB_BUTTON:
+        # Just hold attributes so that XINPUT_BUTTON_MAP can reference them.
+        XUSB_GAMEPAD_A = "A"
+        XUSB_GAMEPAD_B = "B"
+        XUSB_GAMEPAD_X = "X"
+        XUSB_GAMEPAD_Y = "Y"
+        XUSB_GAMEPAD_LEFT_SHOULDER = "LEFT_SHOULDER"
+        XUSB_GAMEPAD_RIGHT_SHOULDER = "RIGHT_SHOULDER"
+        XUSB_GAMEPAD_BACK = "BACK"
+        XUSB_GAMEPAD_START = "START"
+        XUSB_GAMEPAD_LEFT_THUMB = "LEFT_THUMB"
+        XUSB_GAMEPAD_RIGHT_THUMB = "RIGHT_THUMB"
+        XUSB_GAMEPAD_DPAD_UP = "DPAD_UP"
+        XUSB_GAMEPAD_DPAD_DOWN = "DPAD_DOWN"
+        XUSB_GAMEPAD_DPAD_LEFT = "DPAD_LEFT"
+        XUSB_GAMEPAD_DPAD_RIGHT = "DPAD_RIGHT"
+
+    class _MockVX360Gamepad:
+        def __init__(self) -> None:
+            self._buttons = set()
+            self._axes = {}
+
+        def reset(self) -> None:
+            # Reset internal state (no-op for tests)
+            self._buttons.clear()
+            self._axes.clear()
+
+        def press_button(self, button) -> None:
+            # Record pressed button (no side effects)
+            self._buttons.add(button)
+
+        def left_joystick_float(self, x_value_float: float, y_value_float: float) -> None:
+            self._axes["left_x"] = float(x_value_float)
+            self._axes["left_y"] = float(y_value_float)
+
+        def right_joystick_float(self, x_value_float: float, y_value_float: float) -> None:
+            self._axes["right_x"] = float(x_value_float)
+            self._axes["right_y"] = float(y_value_float)
+
+        def left_trigger_float(self, value_float: float) -> None:
+            self._axes["lt"] = float(value_float)
+
+        def right_trigger_float(self, value_float: float) -> None:
+            self._axes["rt"] = float(value_float)
+
+        def update(self) -> None:
+            # In real vgamepad this sends the HID report; here it does nothing.
+            pass
+
+    class _MockVGModule:
+        XUSB_BUTTON = _MockXUSB_BUTTON
+        VX360Gamepad = _MockVX360Gamepad
+
+    return _MockVGModule()
+
+
+# If vgamepad is not available or forced mock is enabled, replace with mock.
+if not _HAS_VGAMEPAD or _FORCE_MOCK:
+    vg = _create_mock_vgamepad_module()  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------
 # XInput logical button -> vgamepad constants mapping
 # ---------------------------------------------------------------------------
 
-
-XINPUT_BUTTON_MAP: Dict[str, vg.XUSB_BUTTON] = {
+XINPUT_BUTTON_MAP: Dict[str, object] = {
     "A": vg.XUSB_BUTTON.XUSB_GAMEPAD_A,
     "B": vg.XUSB_BUTTON.XUSB_GAMEPAD_B,
     "X": vg.XUSB_BUTTON.XUSB_GAMEPAD_X,
@@ -33,14 +113,14 @@ XINPUT_BUTTON_MAP: Dict[str, vg.XUSB_BUTTON] = {
 
 
 class X360GamepadWrapper:
-    """Thin wrapper around vgamepad.VX360Gamepad.
+    """Thin wrapper around vgamepad.VX360Gamepad (or its mock).
 
     This wrapper provides a simple `apply_state` method that consumes
     a VirtualState and sends it to the underlying virtual gamepad.
     """
 
     def __init__(self) -> None:
-        # Creates a new virtual XBox 360 gamepad via ViGEmBus.
+        # Creates a new virtual XBox 360 gamepad (or mock).
         self._pad = vg.VX360Gamepad()
 
     def apply_state(self, state: VirtualState) -> None:
@@ -52,7 +132,6 @@ class X360GamepadWrapper:
             - Set joysticks and triggers from state.axes.
             - Call update().
         """
-        # Reset to neutral to avoid stale button/axis states.
         self._pad.reset()
 
         # Buttons
@@ -68,23 +147,11 @@ class X360GamepadWrapper:
         lt = float(state.axes.get("left_trigger", 0.0))
         rt = float(state.axes.get("right_trigger", 0.0))
 
-        # Joysticks
-        # vgamepad uses -1.0..1.0 range for float APIs
-        self._pad.left_joystick_float(
-            x_value_float=lx,
-            y_value_float=ly,
-        )
-        self._pad.right_joystick_float(
-            x_value_float=rx,
-            y_value_float=ry,
-        )
-
-        # Triggers
-        # vgamepad uses 0.0..1.0 range for float APIs
+        self._pad.left_joystick_float(x_value_float=lx, y_value_float=ly)
+        self._pad.right_joystick_float(x_value_float=rx, y_value_float=ry)
         self._pad.left_trigger_float(value_float=lt)
         self._pad.right_trigger_float(value_float=rt)
 
-        # Send the report to the system
         self._pad.update()
 
     def close(self) -> None:
@@ -94,7 +161,6 @@ class X360GamepadWrapper:
         being garbage-collected is enough. This method exists for
         symmetry and future extensions.
         """
-        # Nothing to do here for now.
         return
 
 

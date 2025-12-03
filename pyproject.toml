@@ -16,6 +16,10 @@ authors = [
 
 dependencies = [
   "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+windows = [
   "vgamepad==0.1.0"
 ]
 
